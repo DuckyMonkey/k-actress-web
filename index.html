@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>K-Actress Archive</title>
+  <script src="https://tailwindcss.com"></script>
+  <style>
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-neutral-50 text-neutral-900 font-sans min-h-screen flex flex-col">
+
+  <header class="bg-white border-b border-neutral-200 py-5 px-6 sticky top-0 z-20 text-center shadow-xs">
+    <h1 id="site-title" onclick="navigateToHome()" class="text-2xl md:text-3xl font-extrabold tracking-widest uppercase cursor-pointer inline-block hover:text-pink-600 transition-colors">
+      K-ACTRESS ARCHIVE
+    </h1>
+    <p id="site-subtitle" class="text-xs text-neutral-500 mt-1"></p>
+  </header>
+
+  <main id="home-view" class="max-w-6xl w-full mx-auto p-6 md:p-10 flex-1">
+    <div class="max-w-md mx-auto mb-8 relative">
+      <input type="text" id="search-input" oninput="handleSearch(this.value)"
+             placeholder="Search actress (e.g. Kim Se-jeong, 김세정)..."
+             class="w-full pl-10 pr-10 py-2.5 bg-white border border-neutral-300 rounded-full text-sm focus:outline-none focus:border-pink-500 focus:ring-2 focus:ring-pink-100 shadow-xs transition-all">
+      <svg class="w-4 h-4 text-neutral-400 absolute left-3.5 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+      </svg>
+      <button id="clear-search" onclick="clearSearch()" class="hidden absolute right-3.5 top-2.5 text-neutral-400 hover:text-neutral-700 text-sm font-bold">✕</button>
+    </div>
+
+    <div id="actress-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6"></div>
+    <div id="empty-state" class="hidden text-center py-12 text-neutral-500 text-sm">No actresses found.</div>
+  </main>
+
+  <section id="detail-view" class="hidden max-w-[1440px] w-full mx-auto p-4 md:p-8 flex-1">
+    <div class="flex items-center justify-between mb-6 gap-2">
+      <button onclick="navigateToHome()" class="flex items-center gap-1.5 text-sm font-medium text-neutral-700 hover:text-black bg-white px-4 py-2 rounded-full shadow-xs border border-neutral-200 cursor-pointer shrink-0">
+        ← Back
+      </button>
+      <h2 id="detail-name" class="text-lg sm:text-xl md:text-2xl font-bold text-center truncate"></h2>
+      <button onclick="copyShareLink()" id="share-btn" class="flex items-center gap-1.5 text-xs sm:text-sm font-medium text-pink-600 hover:bg-pink-50 bg-white px-3.5 py-2 rounded-full shadow-xs border border-pink-200 cursor-pointer shrink-0 transition-colors">
+        🔗 <span id="share-text">Share</span>
+      </button>
+    </div>
+
+    <div id="roles-container" class="flex gap-2 overflow-x-auto no-scrollbar py-4 items-center justify-start lg:justify-center select-none"></div>
+  </section>
+
+  <div id="image-modal" onclick="closeModal()" class="hidden fixed inset-0 bg-black/85 z-50 flex flex-col items-center justify-center p-4 cursor-zoom-out">
+    <img id="modal-img" src="" alt="" class="max-h-[88vh] max-w-full rounded-xl shadow-2xl">
+    <p id="modal-caption" class="text-white text-sm font-medium mt-3 tracking-wide text-center"></p>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    document.title = SITE_CONFIG.title;
+    document.getElementById('site-title').innerText = SITE_CONFIG.title;
+    document.getElementById('site-subtitle').innerText = SITE_CONFIG.subtitle;
+
+    function renderHome(filterText = "") {
+      const grid = document.getElementById('actress-grid');
+      const emptyState = document.getElementById('empty-state');
+      const keyword = filterText.toLowerCase().trim();
+      const filtered = ACTRESSES_DATA.filter(a => a.name.toLowerCase().includes(keyword) || a.id.toLowerCase().includes(keyword));
+
+      if (filtered.length === 0) {
+        grid.innerHTML = "";
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+      grid.innerHTML = filtered.map(a => `
+        <div onclick="navigateToActress('${a.id}')" class="group cursor-pointer bg-white rounded-xl overflow-hidden shadow-xs hover:shadow-md transition-all border border-neutral-100">
+          <div class="aspect-[3/4] overflow-hidden bg-neutral-200">
+            <img src="${a.avatar}" alt="${a.name}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300">
+          </div>
+          <div class="p-4 text-center">
+            <h3 class="font-bold text-base group-hover:text-pink-600 transition-colors">${a.name}</h3>
+            <p class="text-xs text-neutral-500 mt-1">${a.roles.length} ${a.roles.length === 1 ? 'role' : 'roles'}</p>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function handleSearch(val) {
+      document.getElementById('clear-search').classList.toggle('hidden', val.length === 0);
+      renderHome(val);
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('search-input');
+      input.value = "";
+      handleSearch("");
+      input.focus();
+    }
+
+    function navigateToActress(id) {
+      const url = new URL(window.location);
+      url.searchParams.set('id', id);
+      window.history.pushState({ actressId: id }, '', url);
+      openActressView(id);
+    }
+
+    function navigateToHome() {
+      const url = new URL(window.location);
+      url.searchParams.delete('id');
+      window.history.pushState({}, '', url);
+      showHomeView();
+    }
+
+    function openActressView(id) {
+      const actress = ACTRESSES_DATA.find(a => a.id === id);
+      if (!actress) { showHomeView(); return; }
+
+      document.title = `${actress.name} - ${SITE_CONFIG.title}`;
+      document.getElementById('detail-name').innerText = actress.name;
+      const container = document.getElementById('roles-container');
+      
+      container.innerHTML = actress.roles.map(role => `
+        <div onclick="openModal('${role.img}', '${role.title}')" 
+             title="${role.title}"
+             class="flex-shrink-0 w-[84px] sm:w-[94px] md:w-[104px] cursor-pointer overflow-hidden rounded-xl shadow-sm hover:-translate-y-2 hover:shadow-xl transition-all duration-300 bg-neutral-200">
+          <img src="${role.img}" alt="${role.title}" loading="lazy" class="w-full h-auto block">
+        </div>
+      `).join('');
+
+      document.getElementById('home-view').classList.add('hidden');
+      document.getElementById('detail-view').classList.remove('hidden');
+      container.scrollLeft = 0;
+      window.scrollTo(0, 0);
+    }
+
+    function showHomeView() {
+      document.title = SITE_CONFIG.title;
+      document.getElementById('detail-view').classList.add('hidden');
+      document.getElementById('home-view').classList.remove('hidden');
+    }
+
+    window.addEventListener('popstate', () => {
+      const id = new URLSearchParams(window.location.search).get('id');
+      if (id) openActressView(id);
+      else showHomeView();
+    });
+
+    function copyShareLink() {
+      navigator.clipboard.writeText(window.location.href).then(() => {
+        const textEl = document.getElementById('share-text');
+        textEl.innerText = "Copied!";
+        setTimeout(() => { textEl.innerText = "Share"; }, 2000);
+      });
+    }
+
+    const rolesContainer = document.getElementById('roles-container');
+    rolesContainer.addEventListener('wheel', (e) => {
+      if (rolesContainer.scrollWidth > rolesContainer.clientWidth && e.deltaY !== 0) {
+        e.preventDefault();
+        rolesContainer.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+
+    function openModal(imgUrl, title) {
+      document.getElementById('modal-img').src = imgUrl;
+      document.getElementById('modal-caption').innerText = title;
+      document.getElementById('image-modal').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('image-modal').classList.add('hidden');
+    }
+
+    renderHome();
+    const initialId = new URLSearchParams(window.location.search).get('id');
+    if (initialId) openActressView(initialId);
+  </script>
+</body>
+</html>
